@@ -1,0 +1,22 @@
+name: context-budget
+description: Pack the repo into a markdown context bundle under a token budget
+inputs:
+  path:
+    description: Repository directory to pack
+    default: .
+  budget:
+    description: Token budget
+    default: "32000"
+  output:
+    description: File to write the bundle to
+    default: bundle.md
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - shell: bash
+      run: |
+        pip install --quiet "${{ github.action_path }}"
+        context-budget "${{ inputs.path }}" --budget "${{ inputs.budget }}" -o "${{ inputs.output }}"

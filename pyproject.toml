@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "context-budget"
+version = "0.1.0"
+description = "Pack a repo into one markdown bundle under a token budget for AI agent context."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+keywords = ["llm", "context", "tokens", "claude-code", "codex", "agent", "repo-packing"]
+
+[project.scripts]
+context-budget = "context_budget.cli:main"
+
+[tool.setuptools]
+packages = ["context_budget"]
