@@ -55,10 +55,12 @@ def rank_key(entry, now=None):
     return (tier, min(age_days, 365), entry["tokens"], entry["path"])
 
 
-def collect(root):
+def collect(root, *, include=(), exclude=()):
     """Return (candidates, dropped). Candidates carry text and tokens."""
     root = os.path.abspath(root)
     rules = IgnoreRules.from_files(root)
+    includes = IgnoreRules.from_globs(include, "--include")
+    excludes = IgnoreRules.from_globs(exclude, "--exclude")
     candidates, dropped = [], []
 
     def drop(rel, reason):
@@ -74,7 +76,10 @@ def collect(root):
                 drop(rel + "/", "skipped directory")
             elif rules.is_ignored(rel, is_dir=True):
                 drop(rel + "/", "ignored by .gitignore/.contextignore")
+            elif excludes.is_ignored(rel, is_dir=True):
+                drop(rel + "/", "excluded by --exclude")
             else:
+                # A child can match --include even when its parent does not.
                 kept_dirs.append(dirname)
         dirnames[:] = kept_dirs
 
@@ -90,6 +95,12 @@ def collect(root):
                 continue
             if rules.is_ignored(rel):
                 drop(rel, "ignored by .gitignore/.contextignore")
+                continue
+            if excludes.is_ignored(rel):
+                drop(rel, "excluded by --exclude")
+                continue
+            if includes.rules and not includes.is_ignored(rel):
+                drop(rel, "not matched by --include")
                 continue
             try:
                 size = os.path.getsize(path)
@@ -115,9 +126,9 @@ def collect(root):
     return candidates, dropped
 
 
-def pack(root, budget, now=None):
+def pack(root, budget, now=None, *, include=(), exclude=()):
     """Select ranked candidates until the token budget is spent."""
-    candidates, dropped = collect(root)
+    candidates, dropped = collect(root, include=include, exclude=exclude)
     candidates.sort(key=lambda e: rank_key(e, now=now))
     selected, used = [], 0
     for entry in candidates:

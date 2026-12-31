@@ -41,6 +41,10 @@ def _glob_match(path, pattern):
     return re.fullmatch("".join(out), path) is not None
 
 
+class InvalidGlob(ValueError):
+    """A command-line filter is not a positive glob."""
+
+
 class IgnoreRules:
     def __init__(self, patterns):
         self.rules = []  # (negated, dir_only, anchored, pattern)
@@ -58,6 +62,22 @@ class IgnoreRules:
             line = line.lstrip("/")
             if line:
                 self.rules.append((negated, dir_only, anchored, line))
+
+    @classmethod
+    def from_globs(cls, patterns, option):
+        """Filter flags take positive globs, not whole ignore-file lines."""
+        globs = []
+        for raw in patterns:
+            pattern = raw.strip()
+            if not pattern.strip("/") or pattern.startswith(("#", "!")):
+                raise InvalidGlob(f"invalid {option} glob: {raw!r}")
+            try:
+                # Validate character ranges even when the directory is empty.
+                _glob_match("", pattern.strip("/"))
+            except re.error as exc:
+                raise InvalidGlob(f"invalid {option} glob: {raw!r}") from exc
+            globs.append(pattern)
+        return cls(globs)
 
     @classmethod
     def from_files(cls, root, names=(".gitignore", ".contextignore")):

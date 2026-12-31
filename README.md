@@ -31,6 +31,20 @@ context-budget . --json                 # manifest: per-file tokens + dropped
 context-budget . -o bundle.md           # write to a file, summary on stderr
 ```
 
+To narrow the bundle without editing ignore files, quote globs so the shell
+passes them through:
+
+```sh
+context-budget . --include 'src/**/*.py' --include 'README.md' --exclude 'src/generated/'
+```
+
+Repeat `--include` to select files matching any of the patterns. With no
+includes, all eligible files are considered. `--exclude` is also repeatable
+and takes precedence. Both use `.contextignore` glob syntax, but take
+positive patterns only: blank values, comments (`#`) and negations (`!`)
+are errors. The usual ignores and built-in skips still apply, and filtering
+happens before ranking and budgeting.
+
 Example manifest entry:
 
 ```json
@@ -38,7 +52,8 @@ Example manifest entry:
 ```
 
 Dropped entries carry a reason: `lockfile`, `binary file`,
-`ignored by .gitignore/.contextignore`, `skipped directory`, or
+`ignored by .gitignore/.contextignore`, `skipped directory`,
+`not matched by --include`, `excluded by --exclude`, or
 `over budget (N tokens, M left)`.
 
 Add a `.contextignore` for files git tracks but an agent does not need:

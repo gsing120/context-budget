@@ -1,7 +1,11 @@
+import json
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from context_budget.cli import main
 from context_budget.ignore import IgnoreRules
 from context_budget.packer import (collect, estimate_tokens, pack,
                                    render_manifest, render_markdown)
@@ -74,3 +78,41 @@ def test_renderers():
         e["tokens"] for e in manifest["selected"])
     assert all("tokens" in e for e in manifest["selected"])
     assert manifest["dropped"]
+
+
+def test_cli_globs_filter_before_budget_selection(capsys):
+    assert main([FIXTURE, "--json", "--include", "src/**/*.py",
+                 "--include", "*.md", "--exclude", "README.md",
+                 "--exclude", "util.py"]) == 0
+    manifest = json.loads(capsys.readouterr().out)
+    assert [f["path"] for f in manifest["selected"]] == [
+        "src/main.py", "src/nested/guide.md", "src/nested/demo.py"]
+    dropped = {d["path"]: d["reason"] for d in manifest["dropped"]}
+    assert dropped["README.md"] == "excluded by --exclude"
+    assert dropped["src/util.py"] == "excluded by --exclude"
+    assert dropped["pyproject.toml"] == "not matched by --include"
+    assert dropped["docs-draft.md"] == "ignored by .gitignore/.contextignore"
+
+
+def test_globs_keep_the_existing_budget_and_ignore_rules():
+    tokens = next(f["tokens"] for f in collect(FIXTURE)[0]
+                  if f["path"] == "src/main.py")
+    result = pack(FIXTURE, tokens, include=["*.py", "*.json"],
+                  exclude=["src/nested/"])
+    assert [f["path"] for f in result["selected"]] == ["src/main.py"]
+    assert result["used_tokens"] == tokens
+    dropped = {d["path"]: d["reason"] for d in result["dropped"]}
+    assert dropped["src/util.py"].startswith("over budget")
+    assert dropped["package-lock.json"] == "lockfile"
+    assert dropped["src/nested/"] == "excluded by --exclude"
+
+
+@pytest.mark.parametrize("flag", ["--include", "--exclude"])
+@pytest.mark.parametrize("pattern", ["", "   ", "# comment", "!*.md", "/", "[z-a]"])
+def test_invalid_filter_reports_the_option(flag, pattern, capsys):
+    with pytest.raises(SystemExit) as error:
+        main([FIXTURE, flag, pattern])
+    assert error.value.code == 2
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert f"invalid {flag} glob" in captured.err
